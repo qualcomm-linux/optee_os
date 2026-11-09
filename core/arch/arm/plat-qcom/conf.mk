@@ -61,3 +61,7 @@ $(eval $(call cfg-depends-all,CFG_QCOM_EL3_LSP_COMM,CFG_CORE_EL3_SPMC))
 # The TME interface sends its messages through CFG_QCOM_EL3_LSP_COMM, so it
 # must come after the check above that can disable it.
 $(eval $(call cfg-depends-all,CFG_QCOM_TME_INTF,CFG_QCOM_EL3_LSP_COMM))
+
+# Format of the fuse provisioning data: n for the segmented rev 2 format, y
+# for the flat rev 3 format (see CFG_QCOM_QFPROM_FUSEPROV).
+CFG_QCOM_PROVISION_SEC_ELF_V3 ?= n
