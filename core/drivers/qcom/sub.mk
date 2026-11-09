@@ -13,6 +13,12 @@ subdirs-$(CFG_QCOM_RPMH_CLIENT) += rpmh
 subdirs-$(CFG_QCOM_EL3_LSP_COMM) += el3_lsp_comm
 subdirs-$(CFG_QCOM_TME_INTF) += tme
 subdirs-$(CFG_QCOM_QFPROM) += qfprom
+# The FEC calculation alone, for targets without the memory mapped driver
+# ToDo make this change come irrespective of the backend and dependent on
+# target config, if that target has this feature then do else skip.
+ifneq ($(CFG_QCOM_QFPROM),y)
+srcs-$(CFG_QCOM_QFPROM_FEC_LIB) += qfprom/qfprom_fec.c
+endif
 subdirs-$(CFG_QCOM_XPUV4) += xpu
 subdirs-$(CFG_QCOM_TLMM) += tlmm
 subdirs-$(CFG_QCOM_SMEM) += smem
