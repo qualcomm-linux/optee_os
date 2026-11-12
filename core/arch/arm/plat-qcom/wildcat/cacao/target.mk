@@ -66,3 +66,6 @@ ifeq ($(CFG_QCOM_TME_INTF),y)
 $(call force,CFG_QCBOR,y)
 $(call force,CFG_QCOM_EL3_LSP_COMM,y)
 endif
+
+$(call force,CFG_QCOM_CSRNG,y)
+CFG_WITH_SOFTWARE_PRNG ?= n
