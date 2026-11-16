@@ -98,4 +98,7 @@
 #define IRIS_BASE			UL(0x0aa00000)
 #define IRIS_SIZE			ULL(0x00200000)
 
+#define SMEM_BASE			UL(0x89b00000)
+#define SMEM_SIZE			UL(0x00400000)
+
 #endif /* TARGET_CONFIG_H */
