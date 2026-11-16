@@ -57,3 +57,7 @@ endif
 # CFG_QCOM_EL3_LSP_COMM talks to an EL3 SPMC LSP and reads the SP manifest.
 # CFG_CORE_EL3_SPMC sets CFG_CORE_FFA and CFG_DT, which it needs.
 $(eval $(call cfg-depends-all,CFG_QCOM_EL3_LSP_COMM,CFG_CORE_EL3_SPMC))
+
+# The TME interface sends its messages through CFG_QCOM_EL3_LSP_COMM, so it
+# must come after the check above that can disable it.
+$(eval $(call cfg-depends-all,CFG_QCOM_TME_INTF,CFG_QCOM_EL3_LSP_COMM))
