@@ -12,6 +12,7 @@ subdirs-$(CFG_QCOM_CMD_DB) += cmd_db
 subdirs-$(CFG_QCOM_RPMH_CLIENT) += rpmh
 subdirs-$(CFG_QCOM_PCIE_TCSR) += pcie_tcsr
 subdirs-$(CFG_QCOM_TFA_COMM) += tfa_comm
+subdirs-$(CFG_QCOM_TME_INTF) += tme
 subdirs-$(CFG_QCOM_QFPROM) += qfprom
 subdirs-$(CFG_QCOM_XPUV4) += xpu
 subdirs-$(CFG_QCOM_TLMM) += tlmm
