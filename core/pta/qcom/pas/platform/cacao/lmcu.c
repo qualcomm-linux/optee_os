@@ -15,6 +15,7 @@
 #define LMCU_NONCACHE_REMAP_STRIDE    0x8
 #define LMCU_NONCACHE_SID_STRIDE      0x4
 #define MAX_NONCACHE_REMAPPER         16
+#define MAX_EXTRA_NONCACHE_SID        3
 #define MAX_CACHE_REMAPPER            3
 #define MAX_CACHE_SID                 3
 #define LMCU_CACHE_SID_MASK           0xf
@@ -35,6 +36,8 @@ struct lmcu_regs {
 	uint32_t cache_sid_remapper;
 	uint32_t noncache_sid;
 	uint32_t cache_sid;
+	uint32_t num_extra_noncache_sid;
+	uint8_t extra_noncache_sid_num[MAX_EXTRA_NONCACHE_SID];
 	uint32_t num_cache_remapper;
 	uint32_t num_cache_sid;
 	uint8_t cache_sid_val[MAX_CACHE_SID];
@@ -47,6 +50,9 @@ static const struct lmcu_regs lmcu0_regs = {
 	.cache_sid_remapper = 0x208d100,
 	.noncache_sid = 0x208d200,
 	.cache_sid = 0x208d300,
+	/* NONCACHE_SID16 is set to SID 1 */
+	.num_extra_noncache_sid = 1,
+	.extra_noncache_sid_num = { 16 },
 	.num_cache_remapper = MAX_CACHE_REMAPPER,
 	.num_cache_sid = MAX_CACHE_SID,
 	.cache_sid_val = { 0, 0, 12 },
@@ -59,6 +65,12 @@ static const struct lmcu_regs lmcu1_regs = {
 	.cache_sid_remapper = 0x248d100,
 	.noncache_sid = 0x248d200,
 	.cache_sid = 0x248d300,
+	/*
+	 * NONCACHE_SID16, NONCACHE_SID17 (0x84000000 - 0x87ffffff) and
+	 * NONCACHE_SID18 (0x88000000 - 0x8bffffff) are set to SID 1
+	 */
+	.num_extra_noncache_sid = 3,
+	.extra_noncache_sid_num = { 16, 17, 18 },
 	.num_cache_remapper = MAX_CACHE_REMAPPER - 1,
 	.num_cache_sid = 2,
 	.cache_sid_val = { 0, 0 },
@@ -151,8 +163,10 @@ static TEE_Result lmcu_fw_start(struct qcom_pas_data *data,
 		io_write32(base + regs->noncache_sid +
 				   i * LMCU_NONCACHE_SID_STRIDE,
 				   0);
-	io_write32(base + regs->noncache_sid +
-			   MAX_NONCACHE_REMAPPER * LMCU_NONCACHE_SID_STRIDE, 1);
+	for (i = 0; i < regs->num_extra_noncache_sid; i++)
+		io_write32(base + regs->noncache_sid +
+			   regs->extra_noncache_sid_num[i] *
+			   LMCU_NONCACHE_SID_STRIDE, 1);
 
 	for (i = 0; i < regs->num_cache_remapper; i++)
 		io_write32(base + regs->cache_sid_remapper +
