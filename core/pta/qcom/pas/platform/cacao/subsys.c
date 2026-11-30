@@ -15,6 +15,14 @@
 static struct qcom_pas_subsys subsystems[] = {
 	{
 		.data = {
+			.pas_id = DTB_ID_LPASS,
+			.clk_group = QCOM_CLKS_LPASS,
+		},
+		.ops = &lpass_dtb_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_ENABLE,
+	},
+	{
+		.data = {
 			.pas_id = DTB_ID_LMCU0,
 		},
 		.ops = &lmcu0_dtb_ops,

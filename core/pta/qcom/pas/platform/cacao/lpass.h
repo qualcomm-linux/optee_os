@@ -9,5 +9,6 @@
 #include "pas_subsys.h"
 
 extern const struct qcom_pas_ops lpass_ops;
+extern const struct qcom_pas_ops lpass_dtb_ops;
 
 #endif /* _LPASS_H_ */
