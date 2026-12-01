@@ -46,3 +46,6 @@ endif
 
 # Enable SMEM support
 CFG_QCOM_SMEM ?= y
+
+# Enable Chipinfo support
+CFG_QCOM_CHIPINFO ?= y
