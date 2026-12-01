@@ -49,3 +49,5 @@ CFG_QCOM_SMEM ?= y
 
 # Enable Chipinfo support
 CFG_QCOM_CHIPINFO ?= y
+
+CFG_QCOM_XPU_TFA ?= y
