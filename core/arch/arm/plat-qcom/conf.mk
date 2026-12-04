@@ -54,6 +54,10 @@ endif
 # CFG_QCOM_EL3_LSP_COMM talks to an EL3 SPMC LSP and reads the SP manifest.
 # CFG_CORE_EL3_SPMC sets CFG_CORE_FFA and CFG_DT, which it needs.
 $(eval $(call cfg-depends-all,CFG_QCOM_EL3_LSP_COMM,CFG_CORE_EL3_SPMC))
+# XPU TFA needs CFG_QCOM_EL3_LSP_COMM
+ifeq ($(CFG_QCOM_XPU_TFA),y)
+$(call force,CFG_QCOM_EL3_LSP_COMM,y,required by CFG_QCOM_XPU_TFA)
+endif
 
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
