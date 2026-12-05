@@ -79,51 +79,11 @@ static const struct lmcu_regs lmcu1_regs = {
 };
 
 static const struct fw_rsc_devmem lmcu0_mem_res[] = {
-	{ .name = "lpass_lmcu0_noncache_remapper",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x208d000,
-		.pa = LPASS_BASE + 0x208d000, .len = 0xc0, },
-	{ .name = "lpass_lmcu0_cache_remapper",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x208d100,
-		.pa = LPASS_BASE + 0x208d100, .len = 0x60, },
-	{ .name = "lpass_lmcu0_noncache_sid",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x208d200,
-		.pa = LPASS_BASE + 0x208d200, .len = 0x60, },
-	{ .name = "lpass_lmcu0_cache_sid",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x208d300,
-		.pa = LPASS_BASE + 0x208d300, .len = 0x30, },
-	{ .name = "lpass_lmcu0_cc", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x2229000,
-		.pa = LPASS_BASE + 0x2229000, .len = 0x3000, },
-	{ .name = "tcsr", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = TCSR_BASE, .pa = TCSR_BASE, .len = TCSR_SIZE, },
+	/* Devmem windows to expose are to be decided later. */
 };
 
 static const struct fw_rsc_devmem lmcu1_mem_res[] = {
-	{ .name = "lpass_lmcu1_noncache_remapper",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x248d000,
-		.pa = LPASS_BASE + 0x248d000, .len = 0xc0, },
-	{ .name = "lpass_lmcu1_cache_remapper",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x248d100,
-		.pa = LPASS_BASE + 0x248d100, .len = 0x60, },
-	{ .name = "lpass_lmcu1_noncache_sid",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x248d200,
-		.pa = LPASS_BASE + 0x248d200, .len = 0x60, },
-	{ .name = "lpass_lmcu1_cache_sid",
-		.flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x248d300,
-		.pa = LPASS_BASE + 0x248d300, .len = 0x30, },
-	{ .name = "lpass_lmcu1_cc", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = LPASS_BASE + 0x2629000,
-		.pa = LPASS_BASE + 0x2629000, .len = 0x3000, },
-	{ .name = "tcsr", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = TCSR_BASE, .pa = TCSR_BASE, .len = TCSR_SIZE, },
+	/* Devmem windows to expose are to be decided later. */
 };
 
 DEFINE_RESOURCE_TABLE(LMCU0, ARRAY_SIZE(lmcu0_mem_res));
@@ -219,7 +179,6 @@ static TEE_Result lmcu0_get_resource_table(struct resource_table *rt,
 	static struct resource_table table = {
 		.ver = 1,
 		.num = LMCU0_NUM_MEM_RESOURCES,
-		.offset[LMCU0_NUM_MEM_RESOURCES - 1] = 0,
 	};
 
 	return lmcu_get_resource_table(rt, rt_size, &table, lmcu0_mem_res,
@@ -233,7 +192,6 @@ static TEE_Result lmcu1_get_resource_table(struct resource_table *rt,
 	static struct resource_table table = {
 		.ver = 1,
 		.num = LMCU1_NUM_MEM_RESOURCES,
-		.offset[LMCU1_NUM_MEM_RESOURCES - 1] = 0,
 	};
 
 	return lmcu_get_resource_table(rt, rt_size, &table, lmcu1_mem_res,
