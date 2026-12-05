@@ -53,3 +53,10 @@ CFG_QCOM_SMEM ?= y
 CFG_QCOM_CHIPINFO ?= y
 
 CFG_QCOM_XPU_TFA ?= y
+
+# Enable FF-A with the SPMC in EL3 (TF-A); forces CFG_CORE_FFA=y
+CFG_CORE_EL3_SPMC ?= y
+
+# OP-TEE load address; must match TF-A BL32_BASE. Overrides the bruin
+# family default (0xa1400000), which is shared with other targets.
+CFG_TZDRAM_START := 0xa1600000
