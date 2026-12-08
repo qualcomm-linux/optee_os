@@ -6,8 +6,16 @@
 #ifndef _DTB_CHIP_ID_H_
 #define _DTB_CHIP_ID_H_
 
-/* (CHIPINFO_FAMILY_REDBUD << 16) | CHIPINFO_ID_SAR_REDBUD, per ChipInfoDefs.h */
-#define DTB_CHIP_FAMILY_ID	0x00ba0311
 #define DTB_VERSION		0x00000100
+
+/*
+ * LPASS_QDSP6SS_BOOT_PARAMS4 platform info word:
+ *   bits[31:24] platform type  (per PlatformInfoDefs.h)
+ *   bits[23:16] platform subtype
+ *   bits[15:8]  platform major version
+ *   bits[7:0]   platform minor version
+ */
+#define DTB_PLATFORM_INFO(type, subtype, major, minor) \
+	(((type) << 24) | ((subtype) << 16) | ((major) << 8) | (minor))
 
 #endif /* _DTB_CHIP_ID_H_ */

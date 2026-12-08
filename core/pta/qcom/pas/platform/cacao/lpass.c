@@ -10,24 +10,29 @@
 #include <resource_table.h>
 #include <stdint.h>
 
+#include <drivers/qcom/chipinfo/chipinfo.h>
+#include <drivers/qcom/platforminfo.h>
+
 #include "dtb_chip_id.h"
 #include "lpass.h"
 
 #define LPASS_QDSP6SS_RST_EVB             0xc00010
 #define LPASS_LPASS_EFUSE_Q6SS_EVB_SEL    0x12eb000
+#define LPASS_LPASS_EFUSE_Q6SS_EVB_ADDR   0x12eb004
 
 /*
- * DTB info is passed to the Q6 through LPASS_QDSP6SS_BOOT_PARAMS0..5, in the
- * LPASS QDSP6SS block. It lies inside the LPASS window mapped by
- * cacao/clock-pas.c, so io_pa_or_va() can resolve it.
+ * LPASS_QDSP6SS module base = LPASS_BASE + 0xc00000 = 0x33C00000.
+ * LPASS_QDSP6SS_BOOT_PARAMSi = 0x33C00060 + (0x4*i), offsets relative to
+ * LPASS_QDSP6SS base. Falls within the LPASS window registered by clock-pas.c.
  */
-#define LPASS_DTB_BASE                    (LPASS_BASE + 0xc00000)
-#define LPASS_DTB_SIZE                    UL(0x1000)
+#define LPASS_QDSP6SS_BASE                (LPASS_BASE + 0xc00000)
+#define LPASS_QDSP6SS_SIZE                UL(0x1000)
 
 #define DTB_CONFIG_0_REG                  0x60
 #define DTB_CONFIG_1_REG                  0x64
 #define DTB_CONFIG_2_REG                  0x68
 #define DTB_CONFIG_3_REG                  0x6c
+#define DTB_CONFIG_4_REG                  0x70
 #define DTB_CONFIG_5_REG                  0x74
 
 static const struct fw_rsc_devmem lpass_mem_res[] = {
@@ -49,7 +54,7 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 	if (!base)
 		return TEE_ERROR_GENERIC;
 
-	io_write32(base + LPASS_QDSP6SS_RST_EVB, data->fw_base >> 4);
+	io_write32(base + LPASS_QDSP6SS_RST_EVB, data->fw_base >> 8);
 	io_write32(base + LPASS_LPASS_EFUSE_Q6SS_EVB_SEL, 0);
 	dsb();
 
@@ -86,8 +91,9 @@ const struct qcom_pas_ops lpass_ops = {
 
 static TEE_Result lpass_dtb_fw_start(struct qcom_pas_data *data)
 {
-	struct io_pa_va iopv = { .pa = LPASS_DTB_BASE };
-	vaddr_t base = io_pa_or_va(&iopv, LPASS_DTB_SIZE);
+	/* DTB subsys entry is window-less; map QDSP6SS directly */
+	struct io_pa_va iopv = { .pa = LPASS_QDSP6SS_BASE };
+	vaddr_t base = io_pa_or_va(&iopv, LPASS_QDSP6SS_SIZE);
 
 	if (!data->fw_base || !data->fw_size)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -97,8 +103,15 @@ static TEE_Result lpass_dtb_fw_start(struct qcom_pas_data *data)
 
 	io_write32(base + DTB_CONFIG_0_REG, (uint32_t)data->fw_base);
 	io_write32(base + DTB_CONFIG_1_REG, (uint32_t)(data->fw_base >> 32));
-	io_write32(base + DTB_CONFIG_2_REG, DTB_CHIP_FAMILY_ID);
+	io_write32(base + DTB_CONFIG_2_REG,
+		   ((uint32_t)chipinfo_get_chip_family() << 16) |
+		   (uint32_t)chipinfo_get_chip_id());
 	io_write32(base + DTB_CONFIG_3_REG, DTB_VERSION);
+	io_write32(base + DTB_CONFIG_4_REG,
+		   DTB_PLATFORM_INFO(platforminfo_get_platform_type(),
+				     platforminfo_get_platform_subtype(),
+				     platforminfo_get_platform_version() >> 16,
+				     platforminfo_get_platform_version() & 0xff));
 	io_write32(base + DTB_CONFIG_5_REG, (uint32_t)data->fw_size);
 	dsb();
 
