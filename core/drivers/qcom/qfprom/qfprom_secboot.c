@@ -4,6 +4,7 @@
  */
 
 #include <config.h>
+#include <drivers/qcom/qfprom/qfprom.h>
 #include <inttypes.h>
 #include <io.h>
 #include <mm/core_memprot.h>
@@ -13,20 +14,22 @@
 #include <utee_defines.h>
 #include <util.h>
 
-#include "qfprom_priv.h"
 #include "qfprom_target.h"
 
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, TCSR_SOC_HW_VERSION_ADDR,
 			CORE_MMU_PGDIR_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, SECURITY_CONTROL_BASE,
+			CORE_MMU_PGDIR_SIZE);
 
 static TEE_Result read_sense_reg(uint32_t offset, uint32_t *out)
 {
-	struct qfprom_context *drv = qfprom_get_context();
+	vaddr_t virt_addr = (vaddr_t)phys_to_virt(SECURITY_CONTROL_BASE +
+			offset, MEM_AREA_IO_SEC, sizeof(uint32_t));
 
-	if (!drv->raw_base_va)
+	if (!virt_addr)
 		return TEE_ERROR_BAD_STATE;
 
-	*out = io_read32(drv->raw_base_va + offset);
+	*out = io_read32(virt_addr);
 
 	return TEE_SUCCESS;
 }
