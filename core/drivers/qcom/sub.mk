@@ -19,6 +19,7 @@ subdirs-$(CFG_QCOM_QFPROM) += qfprom
 ifneq ($(CFG_QCOM_QFPROM),y)
 srcs-$(CFG_QCOM_QFPROM_FEC_LIB) += qfprom/qfprom_fec.c
 endif
+subdirs-$(CFG_QCOM_SECBOOT) += secboot
 subdirs-$(CFG_QCOM_XPUV4) += xpu
 subdirs-$(CFG_QCOM_TLMM) += tlmm
 subdirs-$(CFG_QCOM_SMEM) += smem
