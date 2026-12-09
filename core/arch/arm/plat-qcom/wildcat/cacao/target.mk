@@ -54,3 +54,15 @@ CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 endif
 
 CFG_QCOM_DIAG_LOG ?= y
+
+CFG_CORE_EL3_SPMC ?= y
+
+# When enabled, CFG_QCOM_TME_INTF enables the TME interface: the
+# functions that can communicate with TME. The messages are sent to TME
+# through TF-A, so it needs CFG_QCOM_EL3_LSP_COMM. Nothing uses it yet,
+# so it is off by default.
+CFG_QCOM_TME_INTF ?= n
+ifeq ($(CFG_QCOM_TME_INTF),y)
+$(call force,CFG_QCBOR,y)
+$(call force,CFG_QCOM_EL3_LSP_COMM,y)
+endif
