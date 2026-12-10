@@ -35,7 +35,20 @@
 /* num_parts, disabled_features_array_offset */
 #define PLATFORMINFO_FORMAT_V14	14U
 #define PLATFORMINFO_SMEM_SIZE_V14 \
-	(offsetof(struct platforminfo_smem, disabled_features_array_offset) + \
+	(offsetof(struct platforminfo_smem, \
+		  disabled_features_array_offset) + \
+	 sizeof(uint32_t))
+
+/* oem_variant_id */
+#define PLATFORMINFO_FORMAT_V17		17U
+#define PLATFORMINFO_SMEM_SIZE_V17 \
+	(offsetof(struct platforminfo_smem, oem_variant_id) + \
+	 sizeof(uint32_t))
+
+/* num_kvps, kvps_offset */
+#define PLATFORMINFO_FORMAT_V18		18U
+#define PLATFORMINFO_SMEM_SIZE_V18 \
+	(offsetof(struct platforminfo_smem, kvps_offset) + \
 	 sizeof(uint32_t))
 
 /* part_instances_offset, num_part_instances */
