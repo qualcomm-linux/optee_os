@@ -53,3 +53,7 @@ endif
 # Include arch/target specific configurations if present
 -include core/arch/arm/plat-qcom/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
 -include core/arch/arm/plat-qcom/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
+
+# CFG_QCOM_EL3_LSP_COMM talks to an EL3 SPMC LSP and reads the SP manifest.
+# CFG_CORE_EL3_SPMC sets CFG_CORE_FFA and CFG_DT, which it needs.
+$(eval $(call cfg-depends-all,CFG_QCOM_EL3_LSP_COMM,CFG_CORE_EL3_SPMC))
