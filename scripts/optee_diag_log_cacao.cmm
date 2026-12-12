@@ -1,0 +1,228 @@
+; SPDX-License-Identifier: BSD-2-Clause
+; Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+;
+; optee_diag_log_cacao.cmm
+;
+; Dump and parse the OP-TEE diagnostic log ring buffer from IMEM on Cacao.
+;
+; Usage from TRACE32:
+;   do optee_diag_log_cacao.cmm                 ; output to diag_log.txt
+;   do optee_diag_log_cacao.cmm /path/to/my.txt ; custom output path
+;
+; For post-mortem analysis from an IMEM dump file:
+;   Data.Load.Binary "imem_dump.bin" A:0x14680000 /NOCLEAR
+;   do optee_diag_log_cacao.cmm
+;
+; Struct layout read by this script (from diag_log.c):
+;
+;   struct diag @ DIAG_BASE:
+;     +0x00  hdr.version    (u32)
+;     +0x04  hdr.magic      (u32)
+;     +0x08  conf.buf_offset (u32) = offsetof(struct diag, wo_cbuf.buf) = 0x18
+;     +0x0C  conf.buf_size  (u32) = ROUNDDOWN2(DIAG_SIZE - 0x18, 16)   = 0x2FE0
+;     +0x10  wo_cbuf.wrap   (u32)   number of times buffer wrapped
+;     +0x14  wo_cbuf.head   (u32)   next-write position in buf[]
+;     +0x18  wo_cbuf.buf[]          circular character buffer
+;
+; Circular buffer semantics:
+;   wrap == 0 : valid data is buf[0 .. head-1]
+;   wrap  > 0 : full buffer used; oldest at buf[head], newest just before buf[head]
+;               read order: buf[head .. buf_size-1] then buf[0 .. head-1]
+
+ENTRY &outfile
+
+IF "&outfile"==""
+  &outfile="diag_log.txt"
+
+; ============================================================
+; Cacao hardware constants (target_config.h)
+; ============================================================
+&IMEM_BASE=0x14680000
+&IMEM_SIZE=0x27000
+&IMEM_DIAG_OFFSET=0x720
+&DIAG_SIZE=0x3000
+&DIAG_BASE=&IMEM_BASE+&IMEM_SIZE-&DIAG_SIZE      ; 0x146A4000
+&DIAG_LOG_INFO_ADDR=&IMEM_BASE+&IMEM_DIAG_OFFSET  ; 0x14680720
+
+; Magic constants (diag_log.c)
+&MAGIC_INIT=0x47414944     ; "GAID" - normal boot with diag enabled
+&MAGIC_FAILED=0xDEADBEEF   ; diag init failed (log may be partial)
+&MAGIC_DLOAD=0xD15AB1ED    ; device entered DLOAD/EDL mode
+
+; ============================================================
+; (Optional) validate DIAG_BASE from IMEM info table
+; ============================================================
+; OP-TEE writes [DIAG_BASE, DIAG_SIZE] at DIAG_LOG_INFO_ADDR during init.
+; If the values are sane, prefer them over the hardcoded constant.
+&info_base=Data.Long(A:&DIAG_LOG_INFO_ADDR)
+&info_size=Data.Long(A:(&DIAG_LOG_INFO_ADDR+0x4))
+
+IF (&info_base!=0x0)&&(&info_size==&DIAG_SIZE)
+(
+  &DIAG_BASE=&info_base
+  PRINT "INFO: DIAG_BASE=0x" FORMAT.Hex(8.,&DIAG_BASE) " (read from IMEM info table)"
+)
+ELSE
+(
+  PRINT "INFO: DIAG_BASE=0x" FORMAT.Hex(8.,&DIAG_BASE) " (hardcoded default)"
+)
+
+; ============================================================
+; Read diag struct
+; ============================================================
+&magic=Data.Long(A:&DIAG_BASE+0x04)
+&version=Data.Long(A:&DIAG_BASE+0x00)
+&buf_offset=Data.Long(A:&DIAG_BASE+0x08)
+&buf_size=Data.Long(A:&DIAG_BASE+0x0C)
+&wrap=Data.Long(A:&DIAG_BASE+0x10)
+&head=Data.Long(A:&DIAG_BASE+0x14)
+
+; ============================================================
+; Print header to screen
+; ============================================================
+PRINT " "
+PRINT "=== OP-TEE Diagnostic Log (Cacao) ==="
+PRINT "  DIAG_BASE   : 0x" FORMAT.Hex(8.,&DIAG_BASE)
+PRINT "  magic       : 0x" FORMAT.Hex(8.,&magic)
+PRINT "  version     : " &version
+PRINT "  buf_offset  : 0x" FORMAT.Hex(4.,&buf_offset) "  (expected 0x18)"
+PRINT "  buf_size    : 0x" FORMAT.Hex(4.,&buf_size) "  (expected 0x2FE0)"
+PRINT "  wrap count  : " &wrap
+PRINT "  head        : " &head " (next-write position)"
+
+; ============================================================
+; Validate magic — bail out if region is uninitialised
+; ============================================================
+IF &magic==&MAGIC_DLOAD
+(
+  PRINT " "
+  PRINT "STATUS: Device is in DLOAD/EDL mode. OP-TEE never ran; no log to dump."
+  ENDDO
+)
+
+IF (&magic!=&MAGIC_INIT)&&(&magic!=&MAGIC_FAILED)
+(
+  PRINT " "
+  PRINT "STATUS: Unrecognised magic (0x" FORMAT.Hex(8.,&magic) "). Region not initialised."
+  PRINT "        Load IMEM binary with 'Data.Load.Binary imem.bin A:0x14680000 /NOCLEAR' first."
+  ENDDO
+)
+
+IF &magic==&MAGIC_FAILED
+  PRINT "WARNING: magic=DIAG_MAGIC_FAILED — OP-TEE init failed; log may be incomplete."
+
+; ============================================================
+; Sanity-check buf_offset / buf_size / head
+; ============================================================
+IF (&buf_offset==0)||(&buf_size==0)
+(
+  PRINT "ERROR: Invalid buf_offset or buf_size — cannot parse."
+  ENDDO
+)
+IF &buf_offset!=0x18
+  PRINT "WARNING: buf_offset=0x" FORMAT.Hex(4.,&buf_offset) " expected 0x18 — struct layout may differ."
+
+IF &head>=&buf_size
+(
+  PRINT "WARNING: head=" &head " >= buf_size=" &buf_size ". Resetting head to 0."
+  &head=0x0
+)
+
+&buf_start=&DIAG_BASE+&buf_offset
+
+IF &wrap==0
+  &valid_bytes=&head
+ELSE
+  &valid_bytes=&buf_size
+
+PRINT "  buf_start   : 0x" FORMAT.Hex(8.,&buf_start)
+PRINT "  valid_bytes : " &valid_bytes
+
+IF &valid_bytes==0
+(
+  PRINT " "
+  PRINT "STATUS: No log data yet (wrap=0, head=0)."
+  ENDDO
+)
+
+; ============================================================
+; Write to output file
+; ============================================================
+OPEN #1 "&outfile" /Create
+
+WRITE #1 "=== OP-TEE Diagnostic Log (Cacao) ==="
+&tmp="DIAG_BASE   : 0x" + FORMAT.Hex(8.,&DIAG_BASE)
+WRITE #1 "&tmp"
+&tmp="magic       : 0x" + FORMAT.Hex(8.,&magic)
+WRITE #1 "&tmp"
+&tmp="version     : " + FORMAT.Decimal(0.,&version)
+WRITE #1 "&tmp"
+&tmp="buf_size    : 0x" + FORMAT.Hex(4.,&buf_size)
+WRITE #1 "&tmp"
+&tmp="wrap count  : " + FORMAT.Decimal(0.,&wrap)
+WRITE #1 "&tmp"
+&tmp="head        : " + FORMAT.Decimal(0.,&head)
+WRITE #1 "&tmp"
+WRITE #1 ""
+WRITE #1 "--- Log Begin ---"
+
+; ============================================================
+; Parse circular buffer character by character
+;
+; wrap == 0 : iterate buf[0..head-1]
+; wrap  > 0 : iterate buf[head..buf_size-1] then buf[0..head-1]
+; ============================================================
+LOCAL &idx &byte &line &count
+
+&line=""
+&count=0x0
+
+IF &wrap==0
+  &idx=0x0
+ELSE
+  &idx=&head
+
+WHILE &count<&valid_bytes
+(
+  &byte=Data.Byte(A:&buf_start+&idx)
+
+  &idx=&idx+1
+  IF &idx>=&buf_size
+    &idx=0x0
+  &count=&count+1
+
+  IF &byte==0x0A              ; LF — flush line
+  (
+    WRITE #1 "&line"
+    &line=""
+  )
+  ELSE IF &byte==0x0D         ; CR — ignore (LF carries the newline)
+  (
+    ; skip
+  )
+  ELSE IF &byte==0x09         ; TAB — expand to 4 spaces
+  (
+    &line="&line    "
+  )
+  ELSE IF (&byte>=0x20)&&(&byte<=0x7E)   ; printable ASCII
+  (
+    &line="&line" + STRing.CHAR(&byte)
+  )
+  ; NUL and other non-printable bytes are silently dropped
+)
+
+; Flush any trailing partial line (no terminating LF)
+IF STRing.LENGTH("&line")>0
+(
+  WRITE #1 "&line"
+)
+
+WRITE #1 ""
+WRITE #1 "--- Log End ---"
+CLOSE #1
+
+PRINT " "
+PRINT "Done. Log written to: &outfile"
+PRINT " "
+
+ENDDO
