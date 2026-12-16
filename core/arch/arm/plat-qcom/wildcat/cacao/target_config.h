@@ -49,6 +49,13 @@
 #define TLMM_BASE					UL(0x0f000000)
 #define TLMM_BASE_SIZE				UL(0x01000000)
 
+/*
+ * Software-readable fuse range holding the secure-boot, OEM and device
+ * identifier fuses.
+ */
+#define SECURITY_CONTROL_BASE		UL(0x221c8000)
+#define SECURITY_CONTROL_SIZE		UL(0x00001000)
+
 /* SMEM base address */
 #define SMEM_BASE               0x81416000
 #define SMEM_SIZE               0x00200000
