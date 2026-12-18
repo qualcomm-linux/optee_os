@@ -44,6 +44,7 @@ struct lmcu_regs {
 	uint32_t tile0_reset_vector;
 	uint32_t reset_vector_val;
 	uint32_t spare_reg0;
+	uint32_t spare_reg0_val;
 };
 
 static const struct lmcu_regs lmcu0_regs = {
@@ -51,15 +52,15 @@ static const struct lmcu_regs lmcu0_regs = {
 	.cache_sid_remapper = 0x208d100,
 	.noncache_sid = 0x208d200,
 	.cache_sid = 0x208d300,
-	/* NONCACHE_SID16 is set to SID 1 */
-	.num_extra_noncache_sid = 1,
-	.extra_noncache_sid_num = { 16 },
+	/* All NONCACHE_SIDs stay at SID 0 */
+	.num_extra_noncache_sid = 0,
 	.num_cache_remapper = MAX_CACHE_REMAPPER,
 	.num_cache_sid = MAX_CACHE_SID,
 	.cache_sid_val = { 0, 0, 12 },
 	.tile0_reset_vector = 0x208c018,
 	.reset_vector_val = 0xa2647000,
 	.spare_reg0 = 0x2080100,
+	.spare_reg0_val = 0xa2626000,
 };
 
 static const struct lmcu_regs lmcu1_regs = {
@@ -68,17 +69,19 @@ static const struct lmcu_regs lmcu1_regs = {
 	.noncache_sid = 0x248d200,
 	.cache_sid = 0x248d300,
 	/*
-	 * NONCACHE_SID16, NONCACHE_SID17 (0x84000000 - 0x87ffffff) and
-	 * NONCACHE_SID18 (0x88000000 - 0x8bffffff) are set to SID 1
+	 * NONCACHE_SID17 (0x84000000 - 0x87ffffff) and NONCACHE_SID18
+	 * (0x88000000 - 0x8bffffff) are set to SID 1. NONCACHE_SID16 (SMEM)
+	 * stays at SID 0.
 	 */
-	.num_extra_noncache_sid = 3,
-	.extra_noncache_sid_num = { 16, 17, 18 },
+	.num_extra_noncache_sid = 2,
+	.extra_noncache_sid_num = { 17, 18 },
 	.num_cache_remapper = MAX_CACHE_REMAPPER - 1,
 	.num_cache_sid = 2,
 	.cache_sid_val = { 0, 0 },
 	.tile0_reset_vector = 0x248c018,
 	.reset_vector_val = 0xa2e67000,
 	.spare_reg0 = 0x2480100,
+	.spare_reg0_val = 0xa2e46000,
 };
 
 static const struct fw_rsc_devmem lmcu0_mem_res[] = {
@@ -143,7 +146,8 @@ static TEE_Result lmcu_fw_start(struct qcom_pas_data *data,
 
 	/* Fixed reset vector for now, instead of the client's firmware base */
 	io_write32(base + regs->tile0_reset_vector, regs->reset_vector_val);
-	io_write32(base + regs->spare_reg0, dtb->fw_base);
+	/* Fixed spare register value for now, instead of the DTB base */
+	io_write32(base + regs->spare_reg0, regs->spare_reg0_val);
 
 	return TEE_SUCCESS;
 }
