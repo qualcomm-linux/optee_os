@@ -30,6 +30,7 @@
 #define PAS_ID_LMCU0                       PAS_ID_LMCU
 #define PAS_ID_LMCU1                       89
 
+#define DTB_ID_LPASS                       36
 #define DTB_ID_LMCU0                       87
 #define DTB_ID_LMCU1                       90
 
