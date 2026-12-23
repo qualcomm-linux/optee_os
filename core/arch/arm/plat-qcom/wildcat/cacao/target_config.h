@@ -53,4 +53,8 @@
 #define SMEM_BASE               0x81416000
 #define SMEM_SIZE               0x00200000
 
+#define SOCCP_CSR_BASE UL(0x00D40000)
+#define SOCCP_CSR_SIZE UL(0x00080000 )
+
+
 #endif /* TARGET_CONFIG_H */

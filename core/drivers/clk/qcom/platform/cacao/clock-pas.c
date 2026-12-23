@@ -19,12 +19,14 @@
 register_phys_mem(MEM_AREA_IO_NSEC, AOSS_BASE, AOSS_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, TCSR_BASE, TCSR_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, LPASS_BASE, LPASS_SIZE);
+register_phys_mem(MEM_AREA_IO_NSEC, SOCCP_CSR_BASE, SOCCP_CSR_SIZE);
 
 static bool boot_imem_reset_completed;
 static struct io_pa_va aoss_io = { .pa = AOSS_BASE };
 static struct io_pa_va tcsr_io = { .pa = TCSR_BASE };
 static struct io_pa_va lpass_io = { .pa = LPASS_BASE };
 static struct io_pa_va gcc_io = { .pa = GCC_BASE };
+static struct io_pa_va soccp_csr_io = { .pa = SOCCP_CSR_BASE };
 
 static const uint32_t lmcu_cbcr_offsets[] = {
 	0xa0fc, 0xa210, 0xa184, 0xb124,
@@ -411,6 +413,218 @@ static TEE_Result lmcu_reset(vaddr_t lpass, vaddr_t tcsr,
 	return TEE_SUCCESS;
 }
 
+/*
+ * SOCCP clock bring-up. Enables the SOCCP NoC / functional / timer branches
+ * in GCC and programs the SOCCP root clock generator source selection. The
+ * CBCR offsets and the RCG source-select value come from the redbud_1.0 IP
+ * Catalog (GCC SOCCP branch clocks).
+ */
+static TEE_Result soccp_setup(void)
+{
+	vaddr_t gcc = io_pa_or_va(&gcc_io, GCC_SIZE);
+	vaddr_t csr = io_pa_or_va(&soccp_csr_io, SOCCP_CSR_SIZE);
+	
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!gcc || !csr)
+		return TEE_ERROR_GENERIC;
+	
+	io_setbits32(gcc + GCC_SOCCP_ANOC_AXI_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_CNOC_M_AHB_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_CNOC_S_AHB_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_F_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_RSCC_I_RSC_CORE_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_SS_H_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+	io_setbits32(gcc + GCC_SOCCP_TMR_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	/*
+	 * Restore hardware control of MIPMU QACTIVE during bring-up.
+	 * Shutdown enables the software override to force QACTIVE low.
+	 */
+	io_clrbits32(csr + SOCCP_RVCP_MIPMU_QACTIVE,
+		     SOCCP_MIPMU_QACTIVE_OVERRIDE_BIT);
+
+	udelay(100);
+
+	res = qcom_clock_set_rate(gcc + GCC_SOCCP_CFG_RCGR,
+				  gcc + GCC_SOCCP_CMD_RCGR,
+				  SOCCP_RCG_SRC_SEL_VAL);
+
+	return res;
+}
+
+/*
+ * Release SOCCP from boot suppression so the core starts executing from the
+ * reset vector armed by soccp_fw_start().
+ */
+static TEE_Result soccp_enable_processor(void)
+{
+	vaddr_t gcc = io_pa_or_va(&gcc_io, GCC_SIZE);
+	vaddr_t csr = io_pa_or_va(&soccp_csr_io, SOCCP_CSR_SIZE);
+	
+	if (!gcc || !csr)
+	return TEE_ERROR_GENERIC;
+
+	uint32_t timeout = 1000;
+
+	/*
+	 * Toggle CLK_ARES to ensure the SOCCP processor
+	 * latches the programmed reset vector.
+	 */
+	io_setbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_CLK_ARES_BIT);
+
+	udelay(300);
+
+	io_clrbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_CLK_ARES_BIT);
+
+	/* Enable SOCCP processor clock */
+	io_setbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	/* Wait until processor clock is active */
+	while (io_read32(gcc + GCC_SOCCP_PROC_H_CBCR) &
+	       SOCCP_CBCR_CLK_OFF_BIT) {
+		if (--timeout == 0) {
+			EMSG("SOCCP processor clock enable timeout");
+			return TEE_ERROR_BUSY;
+		}
+
+		udelay(1);
+	}
+
+	/*
+	 * Release SOCCP from boot suppression.
+	 * The reset vector must already be programmed.
+	 */
+	io_write32(csr + SOCCP_RVSSCP_BOOT_SUPPRESS, 0);
+
+	return TEE_SUCCESS;
+}
+
+/*
+ * Put SOCCP back into reset: re-arm boot suppression and pulse the AOSS
+ * subsystem restart so a subsequent start boots the core from reset.
+ */
+static TEE_Result soccp_reset_processor(void)
+{
+	vaddr_t gcc = io_pa_or_va(&gcc_io, GCC_SIZE);
+	vaddr_t csr = io_pa_or_va(&soccp_csr_io, SOCCP_CSR_SIZE);
+	vaddr_t aoss = io_pa_or_va(&aoss_io, AOSS_SIZE);
+	uint32_t timeout = 1000;
+
+	if (!gcc || !csr || !aoss)
+		return TEE_ERROR_GENERIC;
+
+	/*
+	 * Enable SOCCP SS_H uncollapsed core clock.
+	 * Disable HW clock control before enabling the clock.
+	 */
+	io_clrbits32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR,
+		     SOCCP_CBCR_HW_CTL_BIT);
+
+	io_setbits32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	while (io_read32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR) &
+	       SOCCP_CBCR_CLK_OFF_BIT) {
+		if (--timeout == 0) {
+			EMSG("SOCCP SS_H_UNCOL_CORE clock enable timeout");
+			return TEE_ERROR_BUSY;
+		}
+
+		udelay(1);
+	}
+
+	/*
+	 * Prevent SOCCP from automatically executing
+	 * after reset is released.
+	 */
+	io_write32(csr + SOCCP_RVSSCP_BOOT_SUPPRESS, 1);
+
+	/* Assert SOCCP PDC synchronous reset. */
+	io_setbits32(aoss + RPMH_PDC_SOCCP_SYNC_RESET,
+		     SOCCP_SYNC_RESET_BIT);
+
+	/* Assert SOCCP restart from AOSS. */
+	io_setbits32(aoss + AOSS_CC_SOCCP_RESTART,
+		     SOCCP_RESTART_SS_RESTART_BIT);
+
+	/*
+	 * Wait for the reset to propagate.
+	 * Preserve the 10 ms delay from the HYP implementation.
+	 */
+	udelay(10000);
+
+	/* Release PDC synchronous reset. */
+	io_clrbits32(aoss + RPMH_PDC_SOCCP_SYNC_RESET,
+		     SOCCP_SYNC_RESET_BIT);
+
+	/* Deassert SOCCP restart from AOSS. */
+	io_clrbits32(aoss + AOSS_CC_SOCCP_RESTART,
+		     SOCCP_RESTART_SS_RESTART_BIT);
+
+	/*
+	 * Wait before configuring the QACTIVE override.
+	 */
+	udelay(5000);
+
+	/* Disable hardware clock control. */
+	io_clrbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_HW_CTL_BIT);
+
+	io_clrbits32(gcc + GCC_SOCCP_SS_H_CBCR,
+		     SOCCP_CBCR_HW_CTL_BIT);
+
+	io_clrbits32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR,
+		     SOCCP_CBCR_HW_CTL_BIT);
+
+	/* Enable required clocks. */
+	io_setbits32(gcc + GCC_SOCCP_F_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	io_setbits32(gcc + GCC_SOCCP_PROC_H_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	io_setbits32(gcc + GCC_SOCCP_SS_H_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	io_setbits32(gcc + GCC_SOCCP_SS_H_UNCOL_CORE_CBCR,
+		     SOCCP_CBCR_CLK_ENABLE_BIT);
+
+	/*
+	 * Override SOCCP MIPMU QACTIVE to allow deep sleep
+	 * after subsystem shutdown.
+	 */
+	io_read32(csr + SOCCP_RVCP_MIPMU_QACTIVE);
+
+	io_setbits32(csr + SOCCP_RVCP_MIPMU_QACTIVE,
+		     SOCCP_MIPMU_QACTIVE_OVERRIDE_BIT);
+
+	udelay(100);
+
+	io_clrbits32(csr + SOCCP_RVCP_MIPMU_QACTIVE,
+		     SOCCP_MIPMU_QACTIVE_BIT);
+
+	udelay(100);
+
+	io_read32(csr + SOCCP_RVCP_MIPMU_QACTIVE);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 {
 	vaddr_t gcc_base = io_pa_or_va(&gcc_io, GCC_SIZE);
@@ -430,6 +644,8 @@ TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 	case QCOM_CLKS_LMCU1:
 		return lmcu_setup(gcc_base, aoss, tcsr, lpass,
 				  LPASS_LMCU_1_CC_OFFSET);
+	case QCOM_CLKS_SOCCP:
+		return soccp_setup();
 	default:
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
@@ -445,6 +661,8 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
 	case QCOM_CLKS_LMCU0:
 	case QCOM_CLKS_LMCU1:
 		return TEE_SUCCESS;
+	case QCOM_CLKS_SOCCP:
+		return soccp_enable_processor();
 	default:
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
@@ -465,6 +683,8 @@ TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 	case QCOM_CLKS_LMCU1:
 		return lmcu_reset(lpass, tcsr, LPASS_LMCU_1_EE_MODE,
 				  TCSR_LMCU_1_RESET_OFFSET);
+	case QCOM_CLKS_SOCCP:
+		return soccp_reset_processor();
 	default:
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
