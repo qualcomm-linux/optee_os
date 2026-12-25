@@ -98,6 +98,59 @@
 #define CMD_RCGR_UPDATE_BIT                                        BIT(0)
 
 #define LMCURCG_CFG_VAL                                            0x100201
+
+/*
+ * SOCCP (SOC Coprocessor) clock / reset definitions.
+ */
+
+#define GCC_SOCCP_CNOC_M_AHB_CBCR                                  0xa4004
+#define GCC_SOCCP_CNOC_S_AHB_CBCR                                  0xa4008
+#define GCC_SOCCP_ANOC_AXI_CBCR                                    0xa400c
+#define GCC_SOCCP_SS_H_CBCR                                        0xa4010
+#define GCC_SOCCP_PROC_H_CBCR               					   0xa4014
+#define GCC_SOCCP_F_CBCR                                           0xa4024
+#define GCC_SOCCP_TMR_CBCR                                         0xa402c
+#define GCC_SOCCP_CMD_RCGR                                         0xa4030
+#define GCC_SOCCP_CFG_RCGR                                         0xa4034
+#define GCC_SOCCP_SS_H_UNCOL_CORE_CBCR      					   0xa4064
+#define GCC_SOCCP_RSCC_I_RSC_CORE_CBCR      					   0xa4074
+
+#define GCC_SOCCP_RCGR_SRC_SEL_SHIFT							   8
+#define GCC_SOCCP_RCGR_SRC_SEL_MASK								   0x700
+#define GCC_SOCCP_RCGR_SRC_DIV_MASK								   0x1f
+/*
+ * SOCCP RCG CFG value: SRC_SEL = 1 (bits [10:8]), SRC_DIV = 0 (bits [4:0]),
+ * i.e. (1 << 8) | 0 = 0x100. This selects the 600 MHz boot source per the XBL
+ * SOCCP PIL sequence (Setup_SOCCPProcessor).
+ */
+#define SOCCP_RCG_SRC_SEL_VAL									   0x100
+#define SOCCP_RCG_SRC_DIV_VAL									   0x0
+
+#define SOCCP_CBCR_CLK_OFF_BIT   								   BIT(31)
+#define SOCCP_CBCR_CLK_ARES_BIT  								   BIT(2)
+#define SOCCP_CBCR_HW_CTL_BIT    								   BIT(1)
+#define SOCCP_CBCR_CLK_ENABLE_BIT								   BIT(0)
+
+#define SOCCP_RVCP_MIPMU_QACTIVE 								   0x40010
+#define SOCCP_MIPMU_QACTIVE_OVERRIDE_BIT 						   BIT(31)
+#define SOCCP_MIPMU_QACTIVE_BIT   								   BIT(0)
+
+/* SOCCP_RVCP_CSR offsets (relative to SOCCP_CSR_BASE). */
+#define SOCCP_RVSSCP_BOOT_SUPPRESS                                 0x30010
+#define SOCCP_RVSSCP_BOOT_SUPPRESS_BIT                             BIT(0)
+
+#define RPMH_PDC_SOCCP_SYNC_RESET 								   0x5ec000
+#define SOCCP_SYNC_RESET_BIT 									   BIT(0)
+
+#define QDSS_SOCCP_DMCONTROL 									   0x40
+#define QDSS_SOCCP_DMI_DMSTATUS 								   0x44
+#define SOCCP_DMCONTROL_DMACTIVE_BIT							   BIT(0)
+#define SOCCP_DMCONTROL_SETRESETHALTREQ_BIT						   BIT(3)
+#define SOCCP_DMI_DMSTATUS_ANYHAVERESET_BIT						   BIT(18)
+
+/* AOSS subsystem restart control for SOCCP (relative to AOSS_BASE). */
+#define AOSS_CC_SOCCP_RESTART                                      0x12f7024
+#define SOCCP_RESTART_SS_RESTART_BIT                               BIT(0)
 #endif /* CFG_QCOM_PAS_PTA */
 
 #ifdef CFG_QCOM_CLK_CFG

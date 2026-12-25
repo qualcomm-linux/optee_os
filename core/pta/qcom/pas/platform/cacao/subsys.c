@@ -10,6 +10,7 @@
 
 #include "lmcu.h"
 #include "lpass.h"
+#include "soccp.h"
 #include "pas_subsys.h"
 
 static struct qcom_pas_subsys subsystems[] = {
@@ -63,6 +64,23 @@ static struct qcom_pas_subsys subsystems[] = {
 			.clk_group = QCOM_CLKS_LMCU1,
 		},
 		.ops = &lmcu1_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = DTB_ID_SOCCP,
+		},
+		.ops = &soccp_dtb_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_SOCCP,
+			.base.pa = SOCCP_CSR_BASE,
+			.size = SOCCP_CSR_SIZE,
+			.clk_group = QCOM_CLKS_SOCCP,
+		},
+		.ops = &soccp_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
 	},
 };
