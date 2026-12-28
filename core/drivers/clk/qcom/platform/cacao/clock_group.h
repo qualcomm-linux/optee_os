@@ -81,6 +81,10 @@
 #define LPASS_LMCU_CORE_0_RVCP_TILE0_SPARE_REG0                    0x2080100
 
 #define LPASS_LMCU_0_CC_OFFSET                                     0x2220000
+#define LPASS_AON_CC_LMCU_0_DBG_APB_CBCR                           0x121210c
+#define LPASS_AON_CC_LMCU_0_DBG_ATB_CBCR                           0x1212110
+#define LPASS_AON_CC_LMCU_0_DBG_QTS_CBCR                           0x1212114
+#define LPASS_AON_CC_LMCU_0_TRIG_CBCR                              0x1212118
 
 #define TCSR_LMCU_1_RESET_OFFSET                                   0xb303c
 
@@ -88,6 +92,10 @@
 #define LPASS_LMCU_CORE_1_RVCP_TILE0_SPARE_REG0                    0x2480100
 
 #define LPASS_LMCU_1_CC_OFFSET                                     0x2620000
+#define LPASS_AON_CC_LMCU_1_DBG_APB_CBCR                           0x121211c
+#define LPASS_AON_CC_LMCU_1_DBG_ATB_CBCR                           0x1212120
+#define LPASS_AON_CC_LMCU_1_DBG_QTS_CBCR                           0x1212124
+#define LPASS_AON_CC_LMCU_1_TRIG_CBCR                              0x1212128
 
 #define LPASS_LMCU_CC_NOC_HS_CMD_RCGR                              0xa000
 #define LPASS_LMCU_CC_NOC_HS_CFG_RCGR                              0xa004
