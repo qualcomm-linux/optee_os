@@ -129,6 +129,7 @@ static TEE_Result lpass_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 			      vaddr_t lpass)
 {
 	TEE_Result res;
+	uint64_t timeout;
 	unsigned int i;
 
 	res = qcom_clock_enable_cbc(gcc_base + GCC_CFG_NOC_LPASS_CBCR);
@@ -153,6 +154,7 @@ static TEE_Result lpass_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 		return res;
 
 	io_setbits32(lpass + LPASS_QDSP6SS_CORE_CBCR, CBCR_BRANCH_ENABLE_BIT);
+	io_write32(lpass + LPASS_QDSP6SS_DBG_CFG, LPASS_Q6_DBG_CFG_VAL);
 	io_write32(lpass + LPASS_LPASS_RSC_WAIT_EVENT_OVRD_MASK, 0x8);
 
 	res = qcom_clock_enable_cbc(lpass + LPASS_LPASS_LPI_TCM_AXIS_HS_CBCR);
@@ -163,6 +165,29 @@ static TEE_Result lpass_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 	for (i = 0; i <= LPASS_LPI_TCM_256KB_BLOCK_MAXN; i++)
 		io_setbits32(lpass + LPASS_LPI_TCM_256KB_BLOCK_BASE +
 				 i * LPASS_LPI_TCM_256KB_BLOCK_STRIDE, BIT(0));
+
+	/*
+	 * Debugger attach: turn on the AT and PCLKDBG clocks, then request the
+	 * ATB, APB and NTS low power handshakes to enable the T32 bridges and
+	 * wait for the NTS handshake ACK.
+	 */
+	io_setbits32(lpass + LPASS_AON_CC_AT_CBCR, CBCR_BRANCH_ENABLE_BIT);
+	io_setbits32(lpass + LPASS_AON_CC_PCLKDBG_CBCR, CBCR_BRANCH_ENABLE_BIT);
+	io_setbits32(lpass + LPASS_LPASS_ATB_LOW_POWER_HANDSHAKE,
+		     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+	io_setbits32(lpass + LPASS_LPASS_APB_LOW_POWER_HANDSHAKE,
+		     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+	io_setbits32(lpass + LPASS_LPASS_NTS_LOW_POWER_HANDSHAKE,
+		     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+
+	timeout = timeout_init_us(LPASS_NTS_ACK_TIMEOUT_US);
+	while (!(io_read32(lpass + LPASS_LPASS_NTS_LOW_POWER_HANDSHAKE) &
+		 LPASS_LOW_POWER_HANDSHAKE_ACK)) {
+		if (timeout_elapsed(timeout))
+			break;
+
+		udelay(1);
+	}
 
 	res = qcom_lucidfastn6rf_pll_enable(lpass + LPASS_Q6_PLL_OFFSET, &lpass_pll_cfg);
 	if (res)
