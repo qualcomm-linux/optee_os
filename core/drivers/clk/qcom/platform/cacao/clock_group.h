@@ -11,7 +11,6 @@
 #define GCC_LPASS_Q6SS_BOOT_GPLL0_MUXR                             0x47110
 #define LPASS_QDSP6SS_RET_CFG                                      0xc0001c
 #define LPASS_QDSP6SS_DBG_CFG                                      0xc00018
-#define LPASS_Q6_DBG_CFG_VAL                                       0x20000000
 #define LPASS_QDSP6SS_BOOT_CORE_START                              0xc00400
 #define LPASS_QDSP6SS_BOOT_CMD                                     0xc00404
 #define LPASS_QDSP6SS_BOOT_STATUS                                  0xc00408
