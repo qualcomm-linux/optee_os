@@ -69,3 +69,5 @@ endif
 
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
+
+CFG_QCOM_XPU_TFA ?= y
