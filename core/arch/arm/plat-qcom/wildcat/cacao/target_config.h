@@ -66,33 +66,33 @@
 #define SECURITY_CONTROL_SIZE		UL(0x00001000)
 
 #ifdef CFG_QCOM_QFPROM_FUSEPROV
+#include <util.h>
+
 /*
- * The window holding the fuse provisioning data is not known for this
- * target. Define CFG_SEC_ELF_DDR_ADDR and CFG_SEC_ELF_DDR_SIZE from the
- * producer of the data before enabling the feature. The window must be
- * secure memory that is authenticated before this image runs, and then
- * PROVISION_WINDOW_MEM_AREA must be MEM_AREA_RAM_SEC and
- * PROVISION_WINDOW_SECURE must be defined, as on Nord:
- *
- * #define CFG_SEC_ELF_DDR_ADDR		UL(...)
- * #define CFG_SEC_ELF_DDR_SIZE		UL(...)
- * #define PROVISION_WINDOW_MEM_AREA	MEM_AREA_RAM_SEC
- * #define PROVISION_WINDOW_SECURE
- *
- * Also still to be provided, their values are not known. Without them the
- * corresponding check is not done:
- * - PROVISION_WRITE_PERM_ADDR and PROVISION_WRITE_PERM_MASK, to refuse
- *   programming once the write permission fuses are set
- * - PROVISION_READ_PERM_ADDR and PROVISION_WRITE_PERM_ADDR, the rows holding
- *   the read and write disable fuses of the regions
- * - PROVISION_V3_PERM_MASKS, the bits of those rows that guard each region,
- *   as { SECDAT_V3_REGION_xxx, mask } pairs. A region listed there is only
- *   read and programmed while neither of its fuses is disabled, it is
- *   skipped when both are, and programming fails when only one is.
+ * Window holding the fuse provisioning data. It must be secure memory that is
+ * authenticated before this image runs.
  */
-#ifndef CFG_SEC_ELF_DDR_ADDR
-#error "CFG_QCOM_QFPROM_FUSEPROV=y needs the provisioning window, see above"
-#endif
+#define CFG_SEC_ELF_DDR_ADDR		UL(0x81415000)
+#define CFG_SEC_ELF_DDR_SIZE		UL(0x1000)
+#define PROVISION_WINDOW_MEM_AREA	MEM_AREA_RAM_SEC
+/* The window is secure memory, so it must not be part of the non-secure DDR */
+#define PROVISION_WINDOW_SECURE
+
+/*
+ * Write permission row. Nothing is programmed once the write disable fuse of
+ * the OEM security policy (bit 5) is set.
+ */
+#define PROVISION_WRITE_PERM_ADDR	UL(0x221c0098)
+#define PROVISION_WRITE_PERM_MASK	BIT(5)
+
+/*
+ * Read permission row, and the regions guarded by a read and a write disable
+ * fuse. Such a region is skipped when both fuses are set, and programming fails
+ * when only one is. Do not list regions that can only be write disabled.
+ */
+#define PROVISION_READ_PERM_ADDR	UL(0x221c00a0)
+#define PROVISION_V3_PERM_MASKS \
+	{ SECDAT_V3_REGION_OEM_PRODUCT_SEED, BIT(29) }
 #endif /* CFG_QCOM_QFPROM_FUSEPROV */
 
 #endif /* TARGET_CONFIG_H */

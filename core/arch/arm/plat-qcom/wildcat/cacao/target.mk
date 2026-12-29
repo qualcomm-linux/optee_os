@@ -69,12 +69,14 @@ endif
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
 
-# Fuse provisioning: off by default. When enabled it uses the security
-# processor and the flat data format. It also needs CFG_CORE_EL3_SPMC=y and
-# CFG_QCOM_PROVISION_BUFFER_AUTHENTICATED=y once the data window is confirmed
-# to be secure and authenticated, see target_config.h.
-CFG_QCOM_QFPROM_FUSEPROV ?= n
+# Fuse provisioning through the security processor, using the flat data
+# format. It needs CFG_CORE_EL3_SPMC=y. The data window must be secure memory
+# that is authenticated before OP-TEE runs, see target_config.h.
+# CFG_QCOM_TME_ARB commits the anti-rollback state, which cannot be undone.
+CFG_QCOM_QFPROM_FUSEPROV ?= y
 ifeq ($(CFG_QCOM_QFPROM_FUSEPROV),y)
 CFG_QCOM_PROVISION_BACKEND ?= tme
 CFG_QCOM_PROVISION_SEC_ELF_V3 ?= y
+CFG_QCOM_PROVISION_BUFFER_AUTHENTICATED ?= y
+CFG_QCOM_TME_ARB ?= y
 endif
