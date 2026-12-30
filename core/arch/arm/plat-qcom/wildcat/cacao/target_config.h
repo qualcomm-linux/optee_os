@@ -58,4 +58,41 @@
 #define SMEM_BASE               0x81416000
 #define SMEM_SIZE               0x00200000
 
+/*
+ * Software-readable fuse range holding the secure-boot, OEM and device
+ * identifier fuses.
+ */
+#define SECURITY_CONTROL_BASE		UL(0x221c8000)
+#define SECURITY_CONTROL_SIZE		UL(0x00001000)
+
+#ifdef CFG_QCOM_QFPROM_FUSEPROV
+#include <util.h>
+
+/*
+ * Window holding the fuse provisioning data. It must be secure memory that is
+ * authenticated before this image runs.
+ */
+#define CFG_SEC_ELF_DDR_ADDR		UL(0x81415000)
+#define CFG_SEC_ELF_DDR_SIZE		UL(0x1000)
+#define PROVISION_WINDOW_MEM_AREA	MEM_AREA_RAM_SEC
+/* The window is secure memory, so it must not be part of the non-secure DDR */
+#define PROVISION_WINDOW_SECURE
+
+/*
+ * Write permission row. Nothing is programmed once the write disable fuse of
+ * the OEM security policy (bit 5) is set.
+ */
+#define PROVISION_WRITE_PERM_ADDR	UL(0x221c0098)
+#define PROVISION_WRITE_PERM_MASK	BIT(5)
+
+/*
+ * Read permission row, and the regions guarded by a read and a write disable
+ * fuse. Such a region is skipped when both fuses are set, and programming fails
+ * when only one is. Do not list regions that can only be write disabled.
+ */
+#define PROVISION_READ_PERM_ADDR	UL(0x221c00a0)
+#define PROVISION_V3_PERM_MASKS \
+	{ SECDAT_V3_REGION_OEM_PRODUCT_SEED, BIT(29) }
+#endif /* CFG_QCOM_QFPROM_FUSEPROV */
+
 #endif /* TARGET_CONFIG_H */
