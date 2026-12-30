@@ -10,6 +10,7 @@
 #define GCC_CFG_NOC_LPASS_CBCR                                     0x47174
 #define GCC_LPASS_Q6SS_BOOT_GPLL0_MUXR                             0x47110
 #define LPASS_QDSP6SS_RET_CFG                                      0xc0001c
+#define LPASS_QDSP6SS_DBG_CFG                                      0xc00018
 #define LPASS_QDSP6SS_BOOT_CORE_START                              0xc00400
 #define LPASS_QDSP6SS_BOOT_CMD                                     0xc00404
 #define LPASS_QDSP6SS_BOOT_STATUS                                  0xc00408
@@ -27,6 +28,14 @@
 #define LPASS_AON_CC_AUDIO_HM_H_CBCR                               0x1211014
 #define LPASS_AON_CC_LPASS_AUDIO_HM_AT_CBCR                        0x1212100
 #define LPASS_AON_CC_LPASS_AUDIO_HM_TSCTR_CBCR                     0x1212108
+#define LPASS_AON_CC_AT_CBCR                                       0x1212020
+#define LPASS_AON_CC_PCLKDBG_CBCR                                  0x1212014
+#define LPASS_LPASS_ATB_LOW_POWER_HANDSHAKE                        0x12e5014
+#define LPASS_LPASS_APB_LOW_POWER_HANDSHAKE                        0x12e5018
+#define LPASS_LPASS_NTS_LOW_POWER_HANDSHAKE                        0x12e5020
+#define LPASS_LOW_POWER_HANDSHAKE_REQUEST                          BIT(2)
+#define LPASS_LOW_POWER_HANDSHAKE_ACK                              BIT(0)
+#define LPASS_NTS_ACK_TIMEOUT_US                                   1000
 #define LPASS_AUDIO_CC_DIG_PLL_OPMODE                              0xfc9038
 #define LPASS_LPASS_LPI_TCM_AXIS_HS_CBCR                           0x166c400
 #define LPASS_LPI_TCM_256KB_BLOCK_BASE                             0x166c000
@@ -81,6 +90,10 @@
 #define LPASS_LMCU_CORE_0_RVCP_TILE0_SPARE_REG0                    0x2080100
 
 #define LPASS_LMCU_0_CC_OFFSET                                     0x2220000
+#define LPASS_AON_CC_LMCU_0_DBG_APB_CBCR                           0x121210c
+#define LPASS_AON_CC_LMCU_0_DBG_ATB_CBCR                           0x1212110
+#define LPASS_AON_CC_LMCU_0_DBG_QTS_CBCR                           0x1212114
+#define LPASS_AON_CC_LMCU_0_TRIG_CBCR                              0x1212118
 
 #define TCSR_LMCU_1_RESET_OFFSET                                   0xb303c
 
@@ -88,6 +101,10 @@
 #define LPASS_LMCU_CORE_1_RVCP_TILE0_SPARE_REG0                    0x2480100
 
 #define LPASS_LMCU_1_CC_OFFSET                                     0x2620000
+#define LPASS_AON_CC_LMCU_1_DBG_APB_CBCR                           0x121211c
+#define LPASS_AON_CC_LMCU_1_DBG_ATB_CBCR                           0x1212120
+#define LPASS_AON_CC_LMCU_1_DBG_QTS_CBCR                           0x1212124
+#define LPASS_AON_CC_LMCU_1_TRIG_CBCR                              0x1212128
 
 #define LPASS_LMCU_CC_NOC_HS_CMD_RCGR                              0xa000
 #define LPASS_LMCU_CC_NOC_HS_CFG_RCGR                              0xa004

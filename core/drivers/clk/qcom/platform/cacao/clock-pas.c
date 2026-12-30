@@ -26,9 +26,26 @@ static struct io_pa_va tcsr_io = { .pa = TCSR_BASE };
 static struct io_pa_va lpass_io = { .pa = LPASS_BASE };
 static struct io_pa_va gcc_io = { .pa = GCC_BASE };
 
+/* Includes LPASS_LMCU_CC_DEBUG_CBCR (0xa120). */
 static const uint32_t lmcu_cbcr_offsets[] = {
 	0xa0fc, 0xa210, 0xa184, 0xb124,
-	0xa1e8, 0xa288, 0xa274, 0x84b0,
+	0xa1e8, 0xa120, 0xa288, 0xa274,
+	0x84b0,
+};
+
+/* Per-LMCU debug clocks (TRIG, DBG_APB, DBG_ATB, DBG_QTS) in LPASS_AON_CC. */
+static const uint32_t lmcu0_dbg_cbcr_offsets[] = {
+	LPASS_AON_CC_LMCU_0_TRIG_CBCR,
+	LPASS_AON_CC_LMCU_0_DBG_APB_CBCR,
+	LPASS_AON_CC_LMCU_0_DBG_ATB_CBCR,
+	LPASS_AON_CC_LMCU_0_DBG_QTS_CBCR,
+};
+
+static const uint32_t lmcu1_dbg_cbcr_offsets[] = {
+	LPASS_AON_CC_LMCU_1_TRIG_CBCR,
+	LPASS_AON_CC_LMCU_1_DBG_APB_CBCR,
+	LPASS_AON_CC_LMCU_1_DBG_ATB_CBCR,
+	LPASS_AON_CC_LMCU_1_DBG_QTS_CBCR,
 };
 
 static const struct qcom_lucidfastn6rf_pll_config lmcu_pll_cfg = {
@@ -91,15 +108,22 @@ static TEE_Result lpass_reset_sequence(vaddr_t aoss, vaddr_t tcsr)
 }
 
 static TEE_Result lpass_boot_imem_cleanup(vaddr_t gcc_base, vaddr_t aoss,
-					  vaddr_t tcsr)
+					  vaddr_t tcsr, vaddr_t lpass)
 {
 	TEE_Result res;
+	uint32_t dbg_cfg;
 
 	if (boot_imem_reset_completed)
 		return TEE_SUCCESS;
 
+	/* DBG_CFG is reset by the reset sequence, save it to restore it. */
+	dbg_cfg = io_read32(lpass + LPASS_QDSP6SS_DBG_CFG);
+
 	io_clrbits32(gcc_base + GCC_LPASS_Q6SS_BOOT_GPLL0_MUXR, BIT(0));
 	res = lpass_reset_sequence(aoss, tcsr);
+
+	io_write32(lpass + LPASS_QDSP6SS_DBG_CFG, dbg_cfg);
+
 	if (res)
 		return res;
 
@@ -108,17 +132,27 @@ static TEE_Result lpass_boot_imem_cleanup(vaddr_t gcc_base, vaddr_t aoss,
 	return TEE_SUCCESS;
 }
 
+/*
+ * The debugger (JTAG) specific clocks are only needed when DBG_CFG has been
+ * programmed.
+ */
+static bool lpass_debug_enabled(vaddr_t lpass)
+{
+	return io_read32(lpass + LPASS_QDSP6SS_DBG_CFG) != 0;
+}
+
 static TEE_Result lpass_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 			      vaddr_t lpass)
 {
 	TEE_Result res;
+	uint64_t timeout;
 	unsigned int i;
 
 	res = qcom_clock_enable_cbc(gcc_base + GCC_CFG_NOC_LPASS_CBCR);
 	if (res)
 		return res;
 
-	res = lpass_boot_imem_cleanup(gcc_base, aoss, tcsr);
+	res = lpass_boot_imem_cleanup(gcc_base, aoss, tcsr, lpass);
 	if (res)
 		return res;
 
@@ -146,6 +180,34 @@ static TEE_Result lpass_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 	for (i = 0; i <= LPASS_LPI_TCM_256KB_BLOCK_MAXN; i++)
 		io_setbits32(lpass + LPASS_LPI_TCM_256KB_BLOCK_BASE +
 				 i * LPASS_LPI_TCM_256KB_BLOCK_STRIDE, BIT(0));
+
+	/*
+	 * Debugger attach, only if DBG_CFG is programmed: turn on the AT and
+	 * PCLKDBG clocks, then request the ATB, APB and NTS low power
+	 * handshakes to enable the T32 bridges and wait for the NTS handshake
+	 * ACK.
+	 */
+	if (lpass_debug_enabled(lpass)) {
+		io_setbits32(lpass + LPASS_AON_CC_AT_CBCR,
+			     CBCR_BRANCH_ENABLE_BIT);
+		io_setbits32(lpass + LPASS_AON_CC_PCLKDBG_CBCR,
+			     CBCR_BRANCH_ENABLE_BIT);
+		io_setbits32(lpass + LPASS_LPASS_ATB_LOW_POWER_HANDSHAKE,
+			     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+		io_setbits32(lpass + LPASS_LPASS_APB_LOW_POWER_HANDSHAKE,
+			     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+		io_setbits32(lpass + LPASS_LPASS_NTS_LOW_POWER_HANDSHAKE,
+			     LPASS_LOW_POWER_HANDSHAKE_REQUEST);
+
+		timeout = timeout_init_us(LPASS_NTS_ACK_TIMEOUT_US);
+		while (!(io_read32(lpass + LPASS_LPASS_NTS_LOW_POWER_HANDSHAKE) &
+			 LPASS_LOW_POWER_HANDSHAKE_ACK)) {
+			if (timeout_elapsed(timeout))
+				break;
+
+			udelay(1);
+		}
+	}
 
 	res = qcom_lucidfastn6rf_pll_enable(lpass + LPASS_Q6_PLL_OFFSET, &lpass_pll_cfg);
 	if (res)
@@ -346,7 +408,8 @@ static TEE_Result lpass_reset(vaddr_t aoss, vaddr_t tcsr, vaddr_t lpass)
 }
 
 static TEE_Result lmcu_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
-			     vaddr_t lpass, uint32_t cc_offset)
+			     vaddr_t lpass, uint32_t cc_offset,
+			     const uint32_t *dbg_cbcr, size_t num_dbg_cbcr)
 {
 	vaddr_t cc = lpass + cc_offset;
 	TEE_Result res;
@@ -356,7 +419,7 @@ static TEE_Result lmcu_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 	if (res)
 		return res;
 
-	res = lpass_boot_imem_cleanup(gcc_base, aoss, tcsr);
+	res = lpass_boot_imem_cleanup(gcc_base, aoss, tcsr, lpass);
 	if (res)
 		return res;
 
@@ -364,6 +427,16 @@ static TEE_Result lmcu_setup(vaddr_t gcc_base, vaddr_t aoss, vaddr_t tcsr,
 		res = qcom_clock_enable_cbc(cc + lmcu_cbcr_offsets[i]);
 		if (res)
 			return res;
+	}
+
+	/*
+	 * Debug clocks needed to attach a debugger to the LMCU, only if
+	 * DBG_CFG is programmed.
+	 */
+	if (lpass_debug_enabled(lpass)) {
+		for (i = 0; i < num_dbg_cbcr; i++)
+			io_setbits32(lpass + dbg_cbcr[i],
+				     CBCR_BRANCH_ENABLE_BIT);
 	}
 
 	res = qcom_lucidfastn6rf_pll_enable(cc + LPASS_LMCU_PLL_OFFSET, &lmcu_pll_cfg);
@@ -426,10 +499,14 @@ TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 		return lpass_setup(gcc_base, aoss, tcsr, lpass);
 	case QCOM_CLKS_LMCU0:
 		return lmcu_setup(gcc_base, aoss, tcsr, lpass,
-				  LPASS_LMCU_0_CC_OFFSET);
+				  LPASS_LMCU_0_CC_OFFSET,
+				  lmcu0_dbg_cbcr_offsets,
+				  ARRAY_SIZE(lmcu0_dbg_cbcr_offsets));
 	case QCOM_CLKS_LMCU1:
 		return lmcu_setup(gcc_base, aoss, tcsr, lpass,
-				  LPASS_LMCU_1_CC_OFFSET);
+				  LPASS_LMCU_1_CC_OFFSET,
+				  lmcu1_dbg_cbcr_offsets,
+				  ARRAY_SIZE(lmcu1_dbg_cbcr_offsets));
 	default:
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
