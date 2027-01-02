@@ -93,6 +93,12 @@ $(call force,CFG_QCBOR,y)
 $(call force,CFG_QCOM_EL3_LSP_COMM,y)
 endif
 
+# The fuse PTA reports the secure-boot state, which the secboot driver reads.
+# The secboot driver does not need the QFPROM driver.
+ifeq ($(CFG_QCOM_FUSE_PTA),y)
+$(call force,CFG_QCOM_SECBOOT,y)
+endif
+
 # Commit the anti-rollback state through the security processor before the
 # fuses are programmed. This is irreversible, and the security processor
 # expects it once the boot is declared good, so it stays off until that

@@ -68,7 +68,7 @@ LOCAL &rdline &IMEM_BASE &IMEM_SIZE &IMEM_DIAG_OFFSET &DIAG_SIZE
 OPEN #2 "&header_path" /Read
 parse_loop:
   READ #2 %LINE &rdline
-  IF IFERROR()
+  IF FILE.EOF(2)
     GOTO parse_done
 
   IF STRing.SCAN("&rdline","#define IMEM_BASE",0.)>=0

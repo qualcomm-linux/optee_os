@@ -161,9 +161,9 @@ void TA_CloseSessionEntryPoint(void *sess_ctx)
 	}
 }
 
-TEE_Result TA_InvokeCommandEntryPoint(void *sess_ctx, uint32_t cmd_id,
-				      uint32_t pt,
-				      TEE_Param params[TEE_NUM_PARAMS])
+static TEE_Result pas_ta_dispatch(void *sess_ctx, uint32_t cmd_id,
+				  uint32_t pt,
+				  TEE_Param params[TEE_NUM_PARAMS])
 {
 	struct qcom_pas_session *s = sess_ctx;
 
@@ -197,4 +197,23 @@ TEE_Result TA_InvokeCommandEntryPoint(void *sess_ctx, uint32_t cmd_id,
 	default:
 		return TEE_ERROR_NOT_IMPLEMENTED;
 	}
+}
+
+TEE_Result TA_InvokeCommandEntryPoint(void *sess_ctx, uint32_t cmd_id,
+				      uint32_t pt,
+				      TEE_Param params[TEE_NUM_PARAMS])
+{
+	bool adsp = params[0].value.a == PAS_ID_LPASS;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (adsp)
+		EMSG("TMPDBG: adsp ta cmd %"PRIu32" enter pt %#"PRIx32,
+		     cmd_id, pt);
+
+	res = pas_ta_dispatch(sess_ctx, cmd_id, pt, params);
+
+	if (adsp)
+		EMSG("TMPDBG: adsp ta cmd %"PRIu32" res %#"PRIx32, cmd_id, res);
+
+	return res;
 }
