@@ -610,8 +610,10 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 	struct tee_ta_session *s = calloc(1, sizeof(struct tee_ta_session));
 
 	*err = TEE_ORIGIN_TEE;
-	if (!s)
+	if (!s) {
+		EMSG("TMPDBG: ta_open: session alloc failed");
 		return TEE_ERROR_OUT_OF_MEMORY;
+	}
 
 	s->cancel_mask = true;
 	condvar_init(&s->refc_cv);
@@ -623,6 +625,7 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 	s->id = new_session_id(open_sessions);
 	if (!s->id) {
 		res = TEE_ERROR_OVERFLOW;
+		EMSG("TMPDBG: ta_open: no free session id");
 		goto err_mutex_unlock;
 	}
 
@@ -630,6 +633,7 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 
 	/* Look for already loaded TA */
 	res = tee_ta_init_session_with_context(s, uuid);
+	EMSG("TMPDBG: ta_open: loaded TA lookup res %#"PRIx32, res);
 	if (res == TEE_SUCCESS || res != TEE_ERROR_ITEM_NOT_FOUND) {
 		mutex_unlock(&tee_ta_mutex);
 		goto out;
@@ -637,6 +641,7 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 
 	/* Look for secure partition */
 	res = stmm_init_session(uuid, s);
+	EMSG("TMPDBG: ta_open: stmm lookup res %#"PRIx32, res);
 	if (res == TEE_SUCCESS || res != TEE_ERROR_ITEM_NOT_FOUND) {
 		mutex_unlock(&tee_ta_mutex);
 		if (res == TEE_SUCCESS)
@@ -647,6 +652,7 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 
 	/* Look for pseudo TA */
 	res = tee_ta_init_pseudo_ta_session(uuid, s);
+	EMSG("TMPDBG: ta_open: pseudo TA lookup res %#"PRIx32, res);
 	if (res == TEE_SUCCESS || res != TEE_ERROR_ITEM_NOT_FOUND) {
 		mutex_unlock(&tee_ta_mutex);
 		goto out;
@@ -654,9 +660,12 @@ static TEE_Result tee_ta_init_session(TEE_ErrorOrigin *err,
 
 	/* Look for user TA */
 	res = tee_ta_init_user_ta_session(uuid, s);
+	EMSG("TMPDBG: ta_open: user TA load res %#"PRIx32, res);
 	mutex_unlock(&tee_ta_mutex);
-	if (res == TEE_SUCCESS)
+	if (res == TEE_SUCCESS) {
 		res = tee_ta_complete_user_ta_session(s);
+		EMSG("TMPDBG: ta_open: user TA complete res %#"PRIx32, res);
+	}
 
 out:
 	if (!res) {
@@ -717,13 +726,15 @@ TEE_Result tee_ta_open_session(TEE_ErrorOrigin *err, uint32_t *sess_id,
 	bool panicked = false;
 	bool was_busy = false;
 
+	EMSG("TMPDBG: ta_open: enter uuid %pUl", (const void *)uuid);
 	res = tee_ta_init_session(err, open_sessions, uuid, &s);
 	if (res != TEE_SUCCESS) {
-		DMSG("init session failed 0x%x", res);
+		EMSG("TMPDBG: ta_open: init session failed %#"PRIx32, res);
 		return res;
 	}
 
 	if (!check_params(s, param)) {
+		EMSG("TMPDBG: ta_open: bad parameters");
 		close_session(s, open_sessions);
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
@@ -737,12 +748,15 @@ TEE_Result tee_ta_open_session(TEE_ErrorOrigin *err, uint32_t *sess_id,
 			s->clnt_id = *clnt_id;
 			s->param = param;
 			set_invoke_timeout(s, cancel_req_to);
+			EMSG("TMPDBG: ta_open: entering TA");
 			res = ts_ctx->ops->enter_open_session(&s->ts_sess);
+			EMSG("TMPDBG: ta_open: TA returned %#"PRIx32, res);
 			s->param = NULL;
 		}
 
 		panicked = ctx->panicked;
 		if (panicked) {
+			EMSG("TMPDBG: ta_open: TA panicked");
 			maybe_release_ta_ctx(ctx);
 			res = TEE_ERROR_TARGET_DEAD;
 		} else {
@@ -754,6 +768,7 @@ TEE_Result tee_ta_open_session(TEE_ErrorOrigin *err, uint32_t *sess_id,
 	} else {
 		/* Deadlock avoided */
 		res = TEE_ERROR_BUSY;
+		EMSG("TMPDBG: ta_open: TA busy");
 		was_busy = true;
 	}
 
@@ -770,6 +785,7 @@ TEE_Result tee_ta_open_session(TEE_ErrorOrigin *err, uint32_t *sess_id,
 		close_session(s, open_sessions);
 		EMSG("Failed for TA %pUl. Return error %#"PRIx32, uuid, res);
 	} else {
+		EMSG("TMPDBG: ta_open: success");
 		*sess_id = s->id;
 		tee_ta_put_session(s);
 	}
@@ -788,8 +804,11 @@ TEE_Result tee_ta_invoke_command(TEE_ErrorOrigin *err,
 	TEE_Result res = TEE_SUCCESS;
 	bool panicked = false;
 
-	if (check_client(sess, clnt_id) != TEE_SUCCESS)
+	if (check_client(sess, clnt_id) != TEE_SUCCESS) {
+		EMSG("TMPDBG: ta_cmd: client check failed, cmd %"PRIu32, cmd);
 		return TEE_ERROR_BAD_PARAMETERS; /* intentional generic error */
+	}
+
 
 	if (!check_params(sess, param))
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -829,6 +848,10 @@ TEE_Result tee_ta_invoke_command(TEE_ErrorOrigin *err,
 	/* Short buffer is not an effective error case */
 	if (res != TEE_SUCCESS && res != TEE_ERROR_SHORT_BUFFER)
 		DMSG("Error: %x of %d", res, *err);
+
+	if (res)
+		EMSG("TMPDBG: ta_cmd: uuid %pUl cmd %"PRIu32" res %#"PRIx32,
+		     (const void *)&sess->ts_sess.ctx->uuid, cmd, res);
 
 	return res;
 }

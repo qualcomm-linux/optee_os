@@ -6,6 +6,7 @@
 #include <drivers/clk_qcom.h>
 #include <mm/core_mmu.h>
 #include <platform_pas.h>
+#include <pta_qcom_pas.h>
 #include <trace.h>
 #include <util.h>
 
@@ -113,14 +114,22 @@ TEE_Result pas_platform_auth_and_reset(uint32_t pas_id)
 	switch (subsys->reset_seq) {
 	case QCOM_PAS_RESET_CLK_FULL:
 		res = qcom_clock_enable(data->clk_group);
+		if (pas_id == PAS_ID_LPASS)
+			EMSG("TMPDBG: adsp clock enable res %#x", res);
 		if (res != TEE_SUCCESS)
 			return res;
 
 		res = subsys->ops->fw_start(data);
+		if (pas_id == PAS_ID_LPASS)
+			EMSG("TMPDBG: adsp fw_start res %#x", res);
 		if (res != TEE_SUCCESS)
 			return res;
 
-		return qcom_clock_enable_pas_processor(data->clk_group);
+		res = qcom_clock_enable_pas_processor(data->clk_group);
+		if (pas_id == PAS_ID_LPASS)
+			EMSG("TMPDBG: adsp processor enable res %#x", res);
+
+		return res;
 	case QCOM_PAS_RESET_CLK_ENABLE:
 		res = qcom_clock_enable(data->clk_group);
 		if (res != TEE_SUCCESS) {

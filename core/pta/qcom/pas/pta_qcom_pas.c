@@ -3,6 +3,8 @@
  * Copyright (c) 2026, Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
+#include <inttypes.h>
+#include <trace.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/ts_manager.h>
 #include <platform_pas.h>
@@ -57,7 +59,6 @@ static TEE_Result qcom_pas_init_image(uint32_t pt,
 
 	if (pt != exp_pt)
 		return TEE_ERROR_BAD_PARAMETERS;
-	DMSG("invoked with pas_id: %d", params[0].value.a);
 
 	return pas_platform_init_image(params[0].value.a);
 }
@@ -71,7 +72,6 @@ static TEE_Result qcom_pas_mem_setup(uint32_t pt,
 						TEE_PARAM_TYPE_NONE);
 	if (pt != exp_pt)
 		return TEE_ERROR_BAD_PARAMETERS;
-	DMSG("invoked with pas_id: %d", params[0].value.a);
 
 	return pas_platform_mem_setup(params[0].value.a, params[0].value.b,
 				      params[1].value.a, params[1].value.b);
@@ -120,7 +120,6 @@ static TEE_Result qcom_pas_auth_and_reset(uint32_t pt,
 
 	if (pt != exp_pt)
 		return TEE_ERROR_BAD_PARAMETERS;
-	DMSG("invoked with pas_id: %d", params[0].value.a);
 
 	return pas_platform_auth_and_reset(params[0].value.a);
 }
@@ -152,6 +151,7 @@ qcom_pas_verify_image(uint32_t pt, TEE_Param params[TEE_NUM_PARAMS])
 	struct pas_fw_region fw = { };
 	const uint8_t *buf = NULL;
 
+
 	if (pt != exp_pt)
 		return TEE_ERROR_BAD_PARAMETERS;
 
@@ -175,10 +175,8 @@ qcom_pas_verify_image(uint32_t pt, TEE_Param params[TEE_NUM_PARAMS])
 					 &hash);
 }
 
-static TEE_Result pta_qcom_pas_invoke_command(void *session __unused,
-					      uint32_t cmd_id,
-					      uint32_t param_types,
-					      TEE_Param params[TEE_NUM_PARAMS])
+static TEE_Result pas_dispatch(uint32_t cmd_id, uint32_t param_types,
+			       TEE_Param params[TEE_NUM_PARAMS])
 {
 	switch (cmd_id) {
 	case PTA_QCOM_PAS_IS_SUPPORTED:
@@ -202,6 +200,30 @@ static TEE_Result pta_qcom_pas_invoke_command(void *session __unused,
 	default:
 		return TEE_ERROR_NOT_IMPLEMENTED;
 	}
+}
+
+static TEE_Result pta_qcom_pas_invoke_command(void *session __unused,
+					      uint32_t cmd_id,
+					      uint32_t param_types,
+					      TEE_Param params[TEE_NUM_PARAMS])
+{
+	/* TMPDBG: ADSP only; take the values before the call changes them */
+	bool adsp = params[0].value.a == PAS_ID_LPASS;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (adsp)
+		EMSG("TMPDBG: adsp pta cmd %"PRIu32" pt %#"PRIx32
+		     " p0.b %#"PRIx32" p1 %#"PRIx32":%#"PRIx32,
+		     cmd_id, param_types, params[0].value.b,
+		     params[1].value.a, params[1].value.b);
+
+	res = pas_dispatch(cmd_id, param_types, params);
+
+	if (adsp)
+		EMSG("TMPDBG: adsp pta cmd %"PRIu32" res %#"PRIx32,
+		     cmd_id, res);
+
+	return res;
 }
 
 /*
